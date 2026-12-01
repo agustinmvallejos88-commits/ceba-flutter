@@ -33,14 +33,34 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
-      - name: Caché de Gradle (menos descargas, más rápido)
-        uses: actions/cache@v4
+      - name: Caché de Gradle (se guarda aunque falle, menos descargas cada vez)
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          key: gradle-${{ runner.os }}-${{ github.run_id }}
           restore-keys: gradle-${{ runner.os }}-
+      - name: Espejo de Maven Central (evita el error 429 Too Many Requests)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/espejo-maven.gradle <<'GRADLE'
+          // Primero se busca en el espejo de Google Cloud; si no está, en los repositorios de siempre.
+          def espejo = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url = espejo }
+              }
+          }
+          allprojects { p ->
+              p.buildscript.repositories {
+                  maven { url = espejo }
+              }
+              p.repositories {
+                  maven { url = espejo }
+              }
+          }
+          GRADLE
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -70,6 +90,14 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Compilar APK
         run: flutter build apk --release $FB_DEFINES
+      - name: Guardar caché de Gradle
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
           name: Ceba-android
