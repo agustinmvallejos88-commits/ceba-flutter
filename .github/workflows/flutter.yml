@@ -1,4 +1,6 @@
 # Compila Cebá (Flutter) en GitHub, sin Mac ni Android Studio propios.
+# Con cada subida se compila solo Android (barato). iPhone se compila a mano:
+#   Actions → Cebá Flutter → Run workflow (los minutos de Mac cuentan x10 en el plan gratis).
 # Resultado en Actions → la ejecución → Artifacts:
 #   Ceba-android  → app-release.apk (se instala directo en Android)
 #   Ceba-iphone   → Ceba-sin-firmar.ipa (se instala con Sideloadly / AltStore)
@@ -24,13 +26,21 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Descomprimir proyecto
         run: if [ -f proyecto-flutter.zip ]; then unzip -o -q proyecto-flutter.zip; fi
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: zulu
           java-version: '17'
+      - name: Caché de Gradle (menos descargas, más rápido)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -66,10 +76,11 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
 
   iphone:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Descomprimir proyecto
         run: if [ -f proyecto-flutter.zip ]; then unzip -o -q proyecto-flutter.zip; fi
       - uses: subosito/flutter-action@v2
