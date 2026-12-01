@@ -1,12 +1,28 @@
+# Compila Cebá (Flutter) en GitHub, sin Mac ni Android Studio propios.
+# Resultado en Actions → la ejecución → Artifacts:
+#   Ceba-android  → app-release.apk (se instala directo en Android)
+#   Ceba-iphone   → Ceba-sin-firmar.ipa (se instala con Sideloadly / AltStore)
 name: Cebá Flutter
 on:
   push:
   workflow_dispatch:
 
+# Datos de Firebase (cuentas, amigos y rankings). Se cargan en Settings → Secrets and variables → Actions.
+# Si no están, la app se compila igual, sin las funciones en línea.
+env:
+  FB_DEFINES: >-
+    --dart-define=FB_PROJECT_ID=${{ secrets.FB_PROJECT_ID }}
+    --dart-define=FB_SENDER_ID=${{ secrets.FB_SENDER_ID }}
+    --dart-define=FB_ANDROID_APP_ID=${{ secrets.FB_ANDROID_APP_ID }}
+    --dart-define=FB_ANDROID_API_KEY=${{ secrets.FB_ANDROID_API_KEY }}
+    --dart-define=FB_IOS_APP_ID=${{ secrets.FB_IOS_APP_ID }}
+    --dart-define=FB_IOS_API_KEY=${{ secrets.FB_IOS_API_KEY }}
+    --dart-define=FB_IOS_BUNDLE_ID=${{ secrets.APP_ORG || 'com.ceba' }}.ceba
+  FB_IOS_APP_ID: ${{ secrets.FB_IOS_APP_ID }}
+
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Descomprimir proyecto
@@ -20,24 +36,38 @@ jobs:
           channel: stable
           cache: true
       - name: Generar carpetas de plataforma
-        run: flutter create --platforms=android,ios --org com.ceba --project-name ceba .
-      - name: Ajustes de Cebá (permisos, nombre, notificaciones)
+        run: flutter create --platforms=android,ios --org ${{ secrets.APP_ORG || 'com.ceba' }} --project-name ceba .
+      - name: Ajustes de Cebá (permisos, nombre, notificaciones, Firebase)
         run: python3 tools/patch_platforms.py
+      - name: Firma estable de Android (si está cargada en los secretos)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > android/app/upload.jks
+            printf "storeFile=upload.jks\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=ceba\n" "$KS_PASS" "$KS_PASS" > android/key.properties
+            echo "Se firma con la clave de Cebá"
+          else
+            echo "Sin clave propia: se firma con una de prueba (el login con Google en Android necesita la propia)"
+          fi
       - run: flutter pub get
       - name: Ícono de la app
         run: dart run flutter_launcher_icons
+      - name: Revisar catálogo y recursos gráficos
+        run: python3 -m pip install --quiet pillow && python3 tools/chequeo_estatico.py
       - name: Revisar el código
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Compilar APK
-        run: flutter build apk --release
+        run: flutter build apk --release $FB_DEFINES
       - uses: actions/upload-artifact@v4
         with:
           name: Ceba-android
           path: build/app/outputs/flutter-apk/app-release.apk
 
   iphone:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: macos-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Descomprimir proyecto
@@ -47,14 +77,18 @@ jobs:
           channel: stable
           cache: true
       - name: Generar carpetas de plataforma
-        run: flutter create --platforms=android,ios --org com.ceba --project-name ceba .
+        run: flutter create --platforms=android,ios --org ${{ secrets.APP_ORG || 'com.ceba' }} --project-name ceba .
       - name: Ajustes de Cebá
         run: python3 tools/patch_platforms.py
       - run: flutter pub get
       - name: Ícono de la app
         run: dart run flutter_launcher_icons
+      - name: Preparar Xcode y ajustar iOS 13 (Firebase)
+        run: |
+          flutter build ios --config-only --release --no-codesign $FB_DEFINES || true
+          python3 tools/patch_platforms.py --solo-ios
       - name: Compilar para iPhone (sin firmar)
-        run: flutter build ios --release --no-codesign
+        run: flutter build ios --release --no-codesign $FB_DEFINES
       - name: Empaquetar .ipa
         run: |
           mkdir -p Payload

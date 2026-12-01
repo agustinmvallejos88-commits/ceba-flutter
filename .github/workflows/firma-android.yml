@@ -1,0 +1,33 @@
+# Crea UNA sola vez la clave de firma de Android de Cebá (sirve para el login con Google y para Google Play).
+# Antes: cargá el secreto ANDROID_KEYSTORE_PASSWORD (una contraseña larga que no vas a perder).
+# Después: bajá el artefacto "clave-android", copiá el contenido de upload.jks.base64.txt al secreto
+# ANDROID_KEYSTORE_BASE64 y copiá las huellas SHA-1 y SHA-256 del log en Firebase (configuración de la app Android).
+# GUARDÁ EL ARCHIVO upload.jks EN UN LUGAR SEGURO: sin él no se pueden publicar actualizaciones en Play Store.
+name: "Android: crear clave de firma"
+on:
+  workflow_dispatch:
+
+jobs:
+  crear:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - name: Generar clave
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_PASS" ]; then echo "Falta el secreto ANDROID_KEYSTORE_PASSWORD"; exit 1; fi
+          mkdir clave
+          keytool -genkeypair -v -keystore clave/upload.jks -alias ceba -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Ceba, O=Ceba, C=AR"
+          base64 -w 0 clave/upload.jks > clave/upload.jks.base64.txt
+          echo "=== Huellas para Firebase ==="
+          keytool -list -v -keystore clave/upload.jks -alias ceba -storepass "$KS_PASS" | grep -E "SHA1|SHA256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clave-android
+          path: clave/
+          retention-days: 3

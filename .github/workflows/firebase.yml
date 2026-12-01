@@ -1,0 +1,26 @@
+# Publica las reglas de seguridad y los índices de Firestore (carpeta firebase/).
+# Se corre a mano: Actions → "Firebase: reglas e índices" → Run workflow.
+# Necesita los secretos FB_PROJECT_ID y FIREBASE_SERVICE_ACCOUNT (JSON de una cuenta de servicio con rol "Firebase Admin").
+name: "Firebase: reglas e índices"
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir proyecto
+        run: if [ -f proyecto-flutter.zip ]; then unzip -o -q proyecto-flutter.zip; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Publicar reglas e índices
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: ${{ secrets.FB_PROJECT_ID }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cd firebase
+          npx --yes firebase-tools@latest deploy --only firestore --project "$PROJECT" --non-interactive
