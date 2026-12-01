@@ -45,20 +45,25 @@ jobs:
         run: |
           mkdir -p ~/.gradle/init.d
           cat > ~/.gradle/init.d/espejo-maven.gradle <<'GRADLE'
-          // Primero se busca en el espejo de Google Cloud; si no está, en los repositorios de siempre.
+          // Los pedidos a Maven Central (repo.maven.apache.org) se redirigen al espejo de Google Cloud.
+          // No se agregan repositorios a los proyectos (Flutter no lo permite): solo se cambia la dirección.
           def espejo = 'https://maven-central.storage-download.googleapis.com/maven2/'
-          beforeSettings { settings ->
-              settings.pluginManagement.repositories {
-                  maven { url = espejo }
+          def redirigir = { repos ->
+              repos.configureEach { r ->
+                  if (r instanceof MavenArtifactRepository && r.url != null && r.url.host == 'repo.maven.apache.org') {
+                      r.url = espejo
+                  }
               }
           }
+          beforeSettings { settings ->
+              // para resolver plugins: el espejo va primero, antes que el portal de plugins
+              settings.pluginManagement.repositories.maven { url = espejo }
+              redirigir(settings.pluginManagement.repositories)
+              redirigir(settings.dependencyResolutionManagement.repositories)
+          }
           allprojects { p ->
-              p.buildscript.repositories {
-                  maven { url = espejo }
-              }
-              p.repositories {
-                  maven { url = espejo }
-              }
+              redirigir(p.buildscript.repositories)
+              redirigir(p.repositories)
           }
           GRADLE
       - uses: subosito/flutter-action@v2
