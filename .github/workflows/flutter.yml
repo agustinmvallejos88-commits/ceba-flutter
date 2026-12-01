@@ -56,8 +56,11 @@ jobs:
               }
           }
           beforeSettings { settings ->
-              // para resolver plugins: el espejo va primero, antes que el portal de plugins
+              // para resolver plugins: el espejo primero y después los de siempre
+              // (al declarar uno, Gradle deja de usar el portal de plugins por su cuenta)
               settings.pluginManagement.repositories.maven { url = espejo }
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              settings.pluginManagement.repositories.google()
               redirigir(settings.pluginManagement.repositories)
               redirigir(settings.dependencyResolutionManagement.repositories)
           }
