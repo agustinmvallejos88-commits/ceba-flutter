@@ -1,0 +1,66 @@
+# Cebá en Codemagic: compila para iPhone en Mac M2 y sube a TestFlight.
+# Va en la RAÍZ del repo (al lado de proyecto-flutter.zip). Pasos de configuración en el LEEME.
+workflows:
+  iphone-testflight:
+    name: iPhone → TestFlight
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Ceba API   # nombre de la clave de API cargada en Codemagic (Integraciones)
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - firebase                  # FB_PROJECT_ID, FB_SENDER_ID, FB_IOS_APP_ID, FB_IOS_API_KEY, FB_ANDROID_APP_ID, FB_ANDROID_API_KEY
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ceba.ceba
+      vars:
+        APP_ORG: com.ceba
+    scripts:
+      - name: Descomprimir proyecto
+        script: |
+          if [ -f proyecto-flutter.zip ]; then unzip -o -q proyecto-flutter.zip; fi
+      - name: Generar carpetas de plataforma
+        script: |
+          flutter create --platforms=android,ios --org "$APP_ORG" --project-name ceba .
+      - name: Ajustes de Cebá (permisos, Firebase, iOS 15)
+        script: |
+          python3 tools/patch_platforms.py
+      - name: Dependencias e ícono
+        script: |
+          flutter pub get
+          dart run flutter_launcher_icons
+      - name: Revisar el código
+        script: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Preparar Xcode
+        script: |
+          FB_DEFINES="--dart-define=FB_PROJECT_ID=$FB_PROJECT_ID --dart-define=FB_SENDER_ID=$FB_SENDER_ID \
+            --dart-define=FB_ANDROID_APP_ID=$FB_ANDROID_APP_ID --dart-define=FB_ANDROID_API_KEY=$FB_ANDROID_API_KEY \
+            --dart-define=FB_IOS_APP_ID=$FB_IOS_APP_ID --dart-define=FB_IOS_API_KEY=$FB_IOS_API_KEY \
+            --dart-define=FB_IOS_BUNDLE_ID=com.ceba.ceba"
+          flutter build ios --config-only --release --no-codesign $FB_DEFINES
+          python3 tools/patch_platforms.py --solo-ios
+          if [ -f ios/Podfile ]; then (cd ios && pod install --repo-update); fi
+      - name: Firma (certificado y perfil de Codemagic)
+        script: |
+          xcode-project use-profiles
+      - name: Compilar .ipa
+        script: |
+          FB_DEFINES="--dart-define=FB_PROJECT_ID=$FB_PROJECT_ID --dart-define=FB_SENDER_ID=$FB_SENDER_ID \
+            --dart-define=FB_ANDROID_APP_ID=$FB_ANDROID_APP_ID --dart-define=FB_ANDROID_API_KEY=$FB_ANDROID_API_KEY \
+            --dart-define=FB_IOS_APP_ID=$FB_IOS_APP_ID --dart-define=FB_IOS_API_KEY=$FB_IOS_API_KEY \
+            --dart-define=FB_IOS_BUNDLE_ID=com.ceba.ceba"
+          flutter build ipa --release \
+            --build-number=$((BUILD_NUMBER + 100)) \
+            --export-options-plist=/Users/builder/export_options.plist \
+            $FB_DEFINES
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
