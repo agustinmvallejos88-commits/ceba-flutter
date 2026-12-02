@@ -19,10 +19,10 @@ env:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Descomprimir proyecto
         run: if [ -f proyecto-flutter.zip ]; then unzip -o -q proyecto-flutter.zip; fi
       - uses: subosito/flutter-action@v2
