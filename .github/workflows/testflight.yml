@@ -36,7 +36,7 @@ jobs:
       - run: flutter pub get
       - name: Ícono de la app
         run: dart run flutter_launcher_icons
-      - name: Preparar Xcode (versión, Firebase, iOS 13)
+      - name: Preparar Xcode (versión, Firebase, iOS 15)
         run: |
           flutter build ios --config-only --release --no-codesign --build-number=${{ github.run_number }} $FB_DEFINES
           python3 tools/patch_platforms.py --solo-ios
@@ -46,7 +46,22 @@ jobs:
           P8: ${{ secrets.APPSTORE_KEY_P8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s' "$P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          # Se rearma la clave en formato PEM aunque se haya pegado con espacios, saltos de Windows o en una línea.
+          body=$(printf '%s' "$P8" | tr -d '\r' \
+            | sed -e 's/-----BEGIN PRIVATE KEY-----//g' -e 's/-----END PRIVATE KEY-----//g' \
+            | tr -d ' \n\t')
+          {
+            echo "-----BEGIN PRIVATE KEY-----"
+            printf '%s' "$body" | fold -w 64
+            echo
+            echo "-----END PRIVATE KEY-----"
+          } > "$RUNNER_TEMP/keys/AuthKey.p8"
+          if ! openssl pkey -in "$RUNNER_TEMP/keys/AuthKey.p8" -noout 2>/dev/null; then
+            echo "::error::El secreto APPSTORE_KEY_P8 no es una clave válida. Volvé a pegar TODO el contenido del archivo .p8 (incluidas las líneas BEGIN y END)."
+            echo "Largo del contenido recibido: ${#body} caracteres (una clave .p8 tiene unos 200)."
+            exit 1
+          fi
+          echo "Clave de App Store Connect válida ✓"
       - name: Archivar (firma automática)
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
