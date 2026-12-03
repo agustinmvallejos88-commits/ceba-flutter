@@ -28,6 +28,11 @@ workflows:
       - name: Ajustes de Cebá (permisos, Firebase, iOS 15)
         script: |
           python3 tools/patch_platforms.py
+          case "$FB_IOS_CLIENT_ID" in
+            *.apps.googleusercontent.com) echo "Login con Google: ID de cliente de iOS de la variable" ;;
+            "") echo "Login con Google: ID de cliente de iOS incluido en el proyecto" ;;
+            *) echo "AVISO: FB_IOS_CLIENT_ID no termina en .apps.googleusercontent.com" ;;
+          esac
       - name: Dependencias e ícono
         script: |
           flutter pub get
