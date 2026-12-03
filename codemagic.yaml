@@ -12,7 +12,7 @@ workflows:
       xcode: latest
       cocoapods: default
       groups:
-        - firebase                  # FB_PROJECT_ID, FB_SENDER_ID, FB_IOS_APP_ID, FB_IOS_API_KEY, FB_ANDROID_APP_ID, FB_ANDROID_API_KEY
+        - firebase                  # FB_PROJECT_ID, FB_SENDER_ID, FB_IOS_APP_ID, FB_IOS_API_KEY, FB_IOS_CLIENT_ID, FB_WEB_CLIENT_ID, FB_ANDROID_APP_ID, FB_ANDROID_API_KEY
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.ceba.ceba
@@ -40,6 +40,7 @@ workflows:
           FB_DEFINES="--dart-define=FB_PROJECT_ID=$FB_PROJECT_ID --dart-define=FB_SENDER_ID=$FB_SENDER_ID \
             --dart-define=FB_ANDROID_APP_ID=$FB_ANDROID_APP_ID --dart-define=FB_ANDROID_API_KEY=$FB_ANDROID_API_KEY \
             --dart-define=FB_IOS_APP_ID=$FB_IOS_APP_ID --dart-define=FB_IOS_API_KEY=$FB_IOS_API_KEY \
+            --dart-define=FB_IOS_CLIENT_ID=$FB_IOS_CLIENT_ID --dart-define=FB_WEB_CLIENT_ID=$FB_WEB_CLIENT_ID \
             --dart-define=FB_IOS_BUNDLE_ID=com.ceba.ceba"
           flutter build ios --config-only --release --no-codesign $FB_DEFINES
           python3 tools/patch_platforms.py --solo-ios
@@ -52,6 +53,7 @@ workflows:
           FB_DEFINES="--dart-define=FB_PROJECT_ID=$FB_PROJECT_ID --dart-define=FB_SENDER_ID=$FB_SENDER_ID \
             --dart-define=FB_ANDROID_APP_ID=$FB_ANDROID_APP_ID --dart-define=FB_ANDROID_API_KEY=$FB_ANDROID_API_KEY \
             --dart-define=FB_IOS_APP_ID=$FB_IOS_APP_ID --dart-define=FB_IOS_API_KEY=$FB_IOS_API_KEY \
+            --dart-define=FB_IOS_CLIENT_ID=$FB_IOS_CLIENT_ID --dart-define=FB_WEB_CLIENT_ID=$FB_WEB_CLIENT_ID \
             --dart-define=FB_IOS_BUNDLE_ID=com.ceba.ceba"
           flutter build ipa --release \
             --build-number=$((BUILD_NUMBER + 100)) \
@@ -63,4 +65,6 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # Sube el build a App Store Connect: el grupo interno de TestFlight lo recibe solo.
+        # No se manda a la revisión de Apple para testers externos (eso fallaba y ponía el build en rojo).
+        submit_to_testflight: false
